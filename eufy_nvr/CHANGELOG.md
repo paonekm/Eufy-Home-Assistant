@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.7.18 (patched build, paonekm fork)
+
+Upstream main plus unmerged PRs #54 (previews that don't compete with live view), #55 (start live video on a real keyframe instead of grey) and #56 (session reuse, multi-view groups, extra lenses; new options default off).
+
 
 - Use sensor 0 automatically for T8P10 PoE turret cameras too. With sensor 1 they connect but never receive video (#50).
 - Choose the startStream `sensor` per camera instead of always sending sensor 1. Single-lens PoE Cam E40 (T8P00) cameras only deliver video on sensor 0 and now use it automatically; other models keep sensor 1. A new optional `stream_sensors` setting (`channel:sensor` pairs) overrides any channel.

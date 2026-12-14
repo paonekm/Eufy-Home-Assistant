@@ -59,10 +59,30 @@
     "camera": {
       "eufy_nvr": {
         "state_attributes": {
-          "stream_name": { "name": "Stream name" },
-          "producers": { "name": "Producers" },
-          "consumers": { "name": "Consumers" },
-          "streaming": { "name": "Streaming" }
+          "stream_name": {
+            "name": "Stream name"
+          },
+          "producers": {
+            "name": "Producers"
+          },
+          "consumers": {
+            "name": "Consumers"
+          },
+          "streaming": {
+            "name": "Streaming"
+          }
+        }
+      }
+    }
+  },
+  "services": {
+    "wake_stream": {
+      "name": "Wake stream",
+      "description": "Open the camera's NVR stream for a short time in the background, so a viewer expected soon (such as a doorbell popup) starts faster. The add-on's warm lease then keeps it open.",
+      "fields": {
+        "duration": {
+          "name": "Duration",
+          "description": "How long to read the stream, in seconds."
         }
       }
     }

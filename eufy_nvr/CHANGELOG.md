@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.21 (patched build, paonekm fork)
+
+- New action `eufy_nvr.wake_stream` (camera target, duration 5-120 s, default 25). It reads the stream with ffmpeg in the background, which survives a slow cold NVR start that makes Home Assistant's stream worker give up after about 5 seconds. Use it to open a camera ahead of an expected viewer; the warm lease then keeps it open. The add-on itself is unchanged.
+
 ## 0.7.20 (patched build, paonekm fork)
 
 - Warm lease only arms after a viewer has watched for 20 seconds. The integration's background preview refresh reads cameras over RTSP for a few seconds, and each read used to hold that camera for the full lease, cycling through every camera all night.

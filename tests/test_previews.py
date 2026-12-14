@@ -117,3 +117,31 @@ def test_refresh_interval_tiers():
     assert previews.refresh_interval("eufy_front_lens0") == base * previews.LENS_REFRESH_FACTOR
     assert previews.refresh_interval("eufy_group_front") is None
     assert previews.refresh_interval("eufy_lens_room") == base
+
+
+def test_wake_reads_stream_once_and_refreshes_preview(tmp_path):
+    tasks = []
+    hass = SimpleNamespace(
+        config=SimpleNamespace(path=lambda *parts: str(tmp_path.joinpath(*parts))),
+        async_create_background_task=lambda coro, name: tasks.append(coro),
+    )
+
+    async def executor(func, *args):
+        return func(*args)
+
+    hass.async_add_executor_job = executor
+    mgr = previews.PreviewManager(hass, client=None, entry_id="test")
+    reads = []
+
+    async def fake_warm(stream, skip):
+        reads.append((stream, skip))
+        return jpeg(noisy=True)
+
+    mgr._async_warm_frame = fake_warm
+    assert mgr.async_wake("eufy_front_door", 25.0) is True
+    assert mgr.async_wake("eufy_front_door", 25.0) is False  # already running
+    asyncio.run(tasks[0])
+    assert reads == [("eufy_front_door", 25.0)]
+    assert mgr.has_preview("eufy_front_door")
+    assert mgr.async_wake("eufy_front_door", 25.0) is True  # finished, can run again
+    tasks[1].close()

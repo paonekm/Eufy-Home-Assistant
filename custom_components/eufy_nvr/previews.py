@@ -47,6 +47,7 @@ REFRESH_GREY_RETRIES = 2  # extra grabs (3 s apart) if the frame is still grey
 REFRESH_GAP = 15.0  # pause between cameras so the NVR settles
 REFRESH_CHECK = 60.0
 STARTUP_DELAY = 300.0
+WAKE_OPEN_ALLOWANCE = 60.0  # extra time a wake may spend opening a cold NVR
 
 # Every refresh holds the NVR's single live session, so live views queue behind
 # it. Extra lenses (<camera>_lens<N>) refresh at half the rate and multi-view
@@ -97,6 +98,7 @@ class PreviewManager:
         self._capturing: str | None = None  # stream an idle refresh is capturing
         self._refresh_capture: asyncio.Task | None = None
         self._rtsp_url = None  # set in async_start from the config entry
+        self._waking: set[str] = set()  # streams with an on-demand wake running
 
     # ----- read side (camera entities) -------------------------------------
     def has_preview(self, stream: str) -> bool:
@@ -214,6 +216,38 @@ class PreviewManager:
         if not out or not out.startswith(b"\xff\xd8"):
             raise Go2RtcError("ffmpeg produced no frame")
         return out
+
+    # ----- on-demand wake (eufy_nvr.wake_stream) -----------------------------
+    def async_wake(self, stream: str, duration: float) -> bool:
+        """Read ``stream`` over RTSP for ``duration`` seconds in the background.
+
+        Used to open the NVR session ahead of a likely viewer (for example a
+        doorbell popup), so the add-on's warm lease keeps it open. Unlike Home
+        Assistant's stream worker, ffmpeg has no short open timeout, so a slow
+        cold NVR start does not abort the read. The frame it ends on refreshes
+        the stored preview. Returns False when a wake for this stream is
+        already running.
+        """
+        if stream in self._waking:
+            return False
+        self._waking.add(stream)
+        self._hass.async_create_background_task(
+            self._async_wake(stream, duration), f"eufy_nvr wake {stream}"
+        )
+        return True
+
+    async def _async_wake(self, stream: str, duration: float) -> None:
+        try:
+            async with asyncio.timeout(duration + WAKE_OPEN_ALLOWANCE):
+                frame = await self._async_warm_frame(stream, duration)
+            if not await self._async_is_grey(frame):
+                self._images[stream] = frame
+                self._stamps[stream] = time.time()
+                await self._hass.async_add_executor_job(self._save, stream, frame)
+        except Exception as err:  # noqa: BLE001 - a wake is best effort
+            _LOGGER.debug("Wake for %s failed (%s)", stream, type(err).__name__)
+        finally:
+            self._waking.discard(stream)
 
     async def _async_refresh_frame(self, stream: str) -> bytes:
         frame = await self._async_warm_frame(stream, REFRESH_WARM)

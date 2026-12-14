@@ -1,0 +1,13 @@
+wake_stream:
+  target:
+    entity:
+      integration: eufy_nvr
+      domain: camera
+  fields:
+    duration:
+      default: 25
+      selector:
+        number:
+          min: 5
+          max: 120
+          unit_of_measurement: s

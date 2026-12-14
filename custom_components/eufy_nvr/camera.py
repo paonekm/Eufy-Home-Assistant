@@ -10,8 +10,11 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+import voluptuous as vol
+
 from homeassistant.components.camera import Camera, CameraEntityFeature
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_platform
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -52,6 +55,17 @@ async def async_setup_entry(
     password: str = entry.data[CONF_PASSWORD]
 
     known: set[str] = set()
+
+    platform = entity_platform.async_get_current_platform()
+    platform.async_register_entity_service(
+        "wake_stream",
+        {
+            vol.Optional("duration", default=25): vol.All(
+                vol.Coerce(int), vol.Range(min=5, max=120)
+            )
+        },
+        "async_wake_stream",
+    )
 
     @callback
     def _async_add_new_cameras() -> None:
@@ -116,6 +130,10 @@ class EufyNvrCamera(CoordinatorEntity[EufyNvrCoordinator], Camera):
     def available(self) -> bool:
         """Available only while go2rtc is reachable AND this stream still exists."""
         return super().available and self._stream in (self.coordinator.data or {})
+
+    async def async_wake_stream(self, duration: int = 25) -> None:
+        """Open this camera's NVR stream for ``duration`` seconds in the background."""
+        self.coordinator.previews.async_wake(self._stream, float(duration))
 
     async def stream_source(self) -> str:
         """Return the RTSP URL HA's stream component should pull."""

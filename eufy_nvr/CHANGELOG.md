@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.20 (patched build, paonekm fork)
+
+- Warm lease only arms after a viewer has watched for 20 seconds. The integration's background preview refresh reads cameras over RTSP for a few seconds, and each read used to hold that camera for the full lease, cycling through every camera all night.
+
 ## 0.7.19 (patched build, paonekm fork)
 
 - Adaptive warm lease no longer mistakes its own just-released consumer for a viewer. Before, it re-leased the same camera every lease period forever, keeping an H.264 transcode running around the clock.

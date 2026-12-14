@@ -58,7 +58,7 @@ RUN if [ ! -e /usr/bin/python ]; then ln -s /usr/bin/python3 /usr/bin/python; fi
 # Pin the runtime bridge to the reviewed implementation commit. The add-on folder is
 # Docker's build context, so the repository root cannot be copied directly.
 ARG REPO_URL="https://github.com/paonekm/Eufy-Home-Assistant"
-ARG REPO_COMMIT="10b7e7ea7a0b221954a02c8907d1a96ca6b67bbc"
+ARG REPO_COMMIT="e4c53842e3b3ec9da2713f4beba38f4f98a913a5"
 LABEL org.opencontainers.image.revision="${REPO_COMMIT}"
 RUN [[ "${REPO_COMMIT}" =~ ^[0-9a-f]{40}$ ]] \
     && git init --quiet /tmp/repo \

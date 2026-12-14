@@ -29,6 +29,10 @@ import aiohttp
 POLL_INTERVAL = 0.20
 API_TIMEOUT = 2.0
 RESTART_DELAY = 0.75
+# After we cancel our own consumer, go2rtc can keep listing it for a few polls.
+# Ignore one consumer on the released stream for this long so the warmer does
+# not mistake its own ghost for a viewer and re-lease the camera forever.
+RELEASE_GRACE = 5.0
 SNAPSHOT_FORMATS = frozenset({"keyframe", "jpeg", "mjpeg"})
 
 
@@ -91,6 +95,8 @@ class AdaptiveWarmer:
         self.last_external_at = 0.0
         self.last_start_attempt = 0.0
         self.last_api_error_log = 0.0
+        self.released_stream: str | None = None
+        self.released_at = 0.0
         try:
             self.preempt_path.unlink(missing_ok=True)
         except OSError:
@@ -155,6 +161,8 @@ class AdaptiveWarmer:
             task.cancel()
         await asyncio.gather(task, return_exceptions=True)
         if stream:
+            self.released_stream = stream
+            self.released_at = time.monotonic()
             log(f"released {stream}")
 
     async def run(self) -> None:
@@ -181,6 +189,15 @@ class AdaptiveWarmer:
 
                 running = self.warmer_running()
                 counts = external_consumer_counts(streams, self.warm_stream, running)
+                now = time.monotonic()
+                ghost = self.released_stream
+                if (
+                    ghost is not None
+                    and ghost != self.warm_stream
+                    and now - self.released_at < RELEASE_GRACE
+                    and counts.get(ghost, 0) > 0
+                ):
+                    counts[ghost] -= 1
                 requested = choose_stream(counts, self.warm_stream)
                 now = time.monotonic()
 

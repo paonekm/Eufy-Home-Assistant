@@ -69,3 +69,59 @@ def test_cross_process_preemption_hint_is_consumed(tmp_path, monkeypatch):
     assert controller.consume_preempt_request() is True
     assert not marker.exists()
     assert controller.consume_preempt_request() is False
+
+
+def _run_script(tmp_path, monkeypatch, frames):
+    """Drive AdaptiveWarmer.run() through a scripted list of (time, streams)."""
+    import asyncio
+
+    monkeypatch.setenv("GO2RTC_USERNAME", "eufy")
+    monkeypatch.setenv("GO2RTC_PASSWORD", "0123456789abcdef")
+    monkeypatch.setenv("EUFY_SESSION_PREEMPT", str(tmp_path / "preempt"))
+    controller = warmer.AdaptiveWarmer(300)
+    clock = {"now": 0.0}
+    monkeypatch.setattr(warmer.time, "monotonic", lambda: clock["now"])
+    script = list(frames)
+    started: list[tuple[float, str]] = []
+
+    async def fake_fetch(session):
+        if not script:
+            controller.request_stop()
+            return {}
+        clock["now"], streams = script.pop(0)
+        return streams
+
+    async def fake_consume(session, stream):
+        await asyncio.Event().wait()
+
+    async def fake_wait(seconds):
+        await asyncio.sleep(0)
+
+    controller.fetch_streams = fake_fetch
+    controller._consume = fake_consume
+    controller.wait = fake_wait
+    real_start = controller.start_warmer
+
+    async def tracking_start(session, stream):
+        started.append((clock["now"], stream))
+        await real_start(session, stream)
+
+    controller.start_warmer = tracking_start
+    asyncio.run(controller.run())
+    return started
+
+
+def _viewer(fmt="rtsp"):
+    return {"consumers": [{"format_name": fmt}]}
+
+
+def test_short_preview_read_does_not_arm_a_lease(tmp_path, monkeypatch):
+    frames = [(t, {"eufy_front": _viewer()}) for t in (0.0, 4.0, 8.0, 12.0)]
+    frames += [(t, {"eufy_front": {"consumers": []}}) for t in (13.0, 60.0, 400.0)]
+    assert _run_script(tmp_path, monkeypatch, frames) == []
+
+
+def test_real_viewer_arms_a_lease_after_min_view(tmp_path, monkeypatch):
+    frames = [(t, {"eufy_front": _viewer()}) for t in (0.0, 10.0, 19.0, 20.0, 30.0)]
+    started = _run_script(tmp_path, monkeypatch, frames)
+    assert started == [(20.0, "eufy_front")]

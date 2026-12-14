@@ -33,6 +33,10 @@ RESTART_DELAY = 0.75
 # Ignore one consumer on the released stream for this long so the warmer does
 # not mistake its own ghost for a viewer and re-lease the camera forever.
 RELEASE_GRACE = 5.0
+# A viewer must stay this long before a lease is armed. The integration's idle
+# preview refresh reads each camera over RTSP for a few seconds at a time; those
+# short reads are not people watching and must not hold a camera for minutes.
+MIN_VIEW = 20.0
 SNAPSHOT_FORMATS = frozenset({"keyframe", "jpeg", "mjpeg"})
 
 
@@ -97,6 +101,7 @@ class AdaptiveWarmer:
         self.last_api_error_log = 0.0
         self.released_stream: str | None = None
         self.released_at = 0.0
+        self.seen_since: dict[str, float] = {}
         try:
             self.preempt_path.unlink(missing_ok=True)
         except OSError:
@@ -198,8 +203,20 @@ class AdaptiveWarmer:
                     and counts.get(ghost, 0) > 0
                 ):
                     counts[ghost] -= 1
+                for name, count in counts.items():
+                    if count > 0:
+                        self.seen_since.setdefault(name, now)
+                    else:
+                        self.seen_since.pop(name, None)
+                # The current lease keeps tracking its viewer; a new stream only
+                # counts once it has been watched for MIN_VIEW seconds.
+                counts = {
+                    name: count
+                    for name, count in counts.items()
+                    if name == self.warm_stream
+                    or now - self.seen_since.get(name, now) >= MIN_VIEW
+                }
                 requested = choose_stream(counts, self.warm_stream)
-                now = time.monotonic()
 
                 if requested is not None:
                     self.last_external_at = now

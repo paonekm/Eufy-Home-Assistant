@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.19 (patched build, paonekm fork)
+
+- Adaptive warm lease no longer mistakes its own just-released consumer for a viewer. Before, it re-leased the same camera every lease period forever, keeping an H.264 transcode running around the clock.
+
 ## 0.7.18 (patched build, paonekm fork)
 
 Upstream main plus unmerged PRs #54 (previews that don't compete with live view), #55 (start live video on a real keyframe instead of grey) and #56 (session reuse, multi-view groups, extra lenses; new options default off).
